@@ -1,8 +1,12 @@
-from flask import Flask, request
+from flask import Flask, jsonify, request
 import html
+import json
+import math
 import os
+import re
 import requests
 import pandas as pd
+from urllib.parse import quote
 
 
 app = Flask(__name__)
@@ -20,6 +24,8 @@ STOCKS = {
     "NASDAQ:NFLX": "نتفليكس",
     "NYSE:SNAP": "سناب",
 }
+
+YAHOO_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9.^=_-]{1,20}$")
 
 
 def get_info(symbol_clean):
@@ -120,6 +126,104 @@ def get_info(symbol_clean):
     }
 
 
+@app.route("/api/candles")
+def api_candles():
+    requested_symbol = request.args.get("symbol", "").upper().strip()
+    symbol_clean = requested_symbol.split(":")[-1].strip()
+    if not YAHOO_SYMBOL_PATTERN.fullmatch(symbol_clean):
+        return jsonify({"error": "رمز سهم غير صالح"}), 400
+
+    url = (
+        "https://query1.finance.yahoo.com/v8/finance/chart/"
+        + quote(symbol_clean, safe="")
+    )
+    try:
+        response = requests.get(
+            url,
+            params={"range": "1y", "interval": "1d"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=10,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except requests.RequestException:
+        return jsonify({"error": "تعذر تحميل بيانات السهم"}), 502
+
+    chart_data = data.get("chart") if isinstance(data, dict) else None
+    result = chart_data.get("result") if isinstance(chart_data, dict) else None
+    if not result:
+        return jsonify({"error": "لا توجد بيانات للسهم"}), 404
+
+    try:
+        stock_data = result[0]
+        timestamps = stock_data["timestamp"]
+        quote_data = stock_data["indicators"]["quote"][0]
+        volume_values = quote_data.get("volume") or []
+        candles = []
+        volumes = []
+        closes = []
+        for index, timestamp in enumerate(timestamps):
+            values = [
+                quote_data[field][index]
+                for field in ("open", "high", "low", "close")
+            ]
+            if any(value is None for value in values):
+                continue
+
+            open_price, high, low, close = map(float, values)
+            if not all(
+                math.isfinite(value)
+                for value in (open_price, high, low, close)
+            ):
+                continue
+
+            candle_time = int(timestamp)
+            candles.append(
+                {
+                    "time": candle_time,
+                    "open": open_price,
+                    "high": high,
+                    "low": low,
+                    "close": close,
+                }
+            )
+            volume = volume_values[index] if index < len(volume_values) else None
+            try:
+                volume = float(volume) if volume is not None else 0
+                if not math.isfinite(volume):
+                    volume = 0
+            except (TypeError, ValueError):
+                volume = 0
+            volumes.append(
+                {
+                    "time": candle_time,
+                    "value": volume,
+                    "color": "#26a69a" if close >= open_price else "#ef5350",
+                }
+            )
+            closes.append(close)
+
+        if not candles:
+            return jsonify({"error": "لا توجد بيانات كافية للرسم"}), 404
+
+        ema_values = pd.Series(closes).ewm(span=20).mean()
+        ema20 = [
+            {"time": candle["time"], "value": float(ema_values.iloc[index])}
+            for index, candle in enumerate(candles)
+        ]
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError):
+        return jsonify({"error": "تعذر قراءة بيانات السهم"}), 502
+
+    return jsonify(
+        {
+            "symbol": symbol_clean,
+            "candles": candles,
+            "volume": volumes,
+            "ema20": ema20,
+        }
+    )
+
+
 @app.route("/")
 def home():
     symbol_tv = request.args.get("symbol", "NASDAQ:NVDA")
@@ -162,9 +266,103 @@ def home():
           <div class="box"><small>الهدف 1</small><b>${info["target1"]:.2f}</b></div>
           <div class="box"><small>الهدف 2</small><b>${info["target2"]:.2f}</b></div>
         </div>
+        <div class="card chart-card">
+          <div class="chart-title">{html.escape(name)} - الرسم البياني اليومي</div>
+          <div id="stock-chart" data-symbol="{html.escape(symbol_clean, quote=True)}"></div>
+          <div id="chart-error" class="muted" role="status"></div>
+        </div>
         """
+        chart_analysis = json.dumps(
+            {
+                "entry": info["entry"],
+                "stop": info["stop"],
+                "target1": info["target1"],
+                "target2": info["target2"],
+            }
+        )
+        chart_script = """
+        <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+        <script>
+          (async function () {
+            const container = document.getElementById("stock-chart");
+            const error = document.getElementById("chart-error");
+            const analysis = __ANALYSIS__;
+            if (!window.LightweightCharts) {
+              error.textContent = "تعذر تحميل مكتبة الرسم البياني";
+              return;
+            }
+
+            const chart = LightweightCharts.createChart(container, {
+              width: container.clientWidth,
+              height: 440,
+              layout: { background: { color: "#121826" }, textColor: "#9aa8c0" },
+              grid: {
+                vertLines: { color: "#1f2938" },
+                horzLines: { color: "#1f2938" }
+              },
+              rightPriceScale: { borderColor: "#334155" },
+              timeScale: { borderColor: "#334155", timeVisible: false }
+            });
+            const candles = chart.addCandlestickSeries({
+              upColor: "#26a69a",
+              downColor: "#ef5350",
+              borderVisible: false,
+              wickUpColor: "#26a69a",
+              wickDownColor: "#ef5350"
+            });
+            const ema = chart.addLineSeries({
+              color: "#2962ff",
+              lineWidth: 2,
+              title: "EMA20"
+            });
+            const volume = chart.addHistogramSeries({
+              priceScaleId: "volume",
+              priceFormat: { type: "volume" }
+            });
+            chart.priceScale("volume").applyOptions({
+              scaleMargins: { top: 0.82, bottom: 0 }
+            });
+
+            try {
+              const response = await fetch(
+                "/api/candles?symbol=" + encodeURIComponent(container.dataset.symbol)
+              );
+              const data = await response.json();
+              if (!response.ok) {
+                throw new Error(data.error || "تعذر تحميل بيانات الرسم");
+              }
+              candles.setData(data.candles);
+              ema.setData(data.ema20);
+              volume.setData(data.volume);
+              [
+                { price: analysis.entry, title: "Entry", color: "#42a5f5" },
+                { price: analysis.stop, title: "Stop", color: "#ef5350" },
+                { price: analysis.target1, title: "Target 1", color: "#00c853" },
+                { price: analysis.target2, title: "Target 2", color: "#ab47bc" }
+              ].forEach(function (level) {
+                candles.createPriceLine({
+                  price: level.price,
+                  color: level.color,
+                  lineWidth: 1,
+                  lineStyle: LightweightCharts.LineStyle.Dashed,
+                  axisLabelVisible: true,
+                  title: level.title
+                });
+              });
+              chart.timeScale().fitContent();
+            } catch (exception) {
+              error.textContent = exception.message;
+            }
+
+            window.addEventListener("resize", function () {
+              chart.applyOptions({ width: container.clientWidth });
+            });
+          })();
+        </script>
+        """.replace("__ANALYSIS__", chart_analysis)
     else:
         content = f'<div class="card error">تعذر تحميل بيانات السهم: {html.escape(error)}</div>'
+        chart_script = ""
 
     page = f"""<!doctype html>
 <html lang="ar" dir="rtl">
@@ -181,6 +379,9 @@ def home():
     .wrap{{max-width:900px;margin:auto;padding:16px}}
     .hero,.card{{background:#121826;border:1px solid #232c3d;border-radius:18px;padding:18px;margin-top:14px}}
     .hero{{background:linear-gradient(135deg,#16233f,#0a0e14)}}
+    .chart-title{{font-weight:700;margin-bottom:12px}}
+    #stock-chart{{width:100%;height:440px;direction:ltr}}
+    #chart-error{{margin-top:8px}}
     .price{{font-size:38px;font-weight:900;margin:8px 0}}
     .muted{{color:#9aa8c0}}
     .grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}}
@@ -207,6 +408,7 @@ def home():
       </form>
     </div>
   </div>
+  {chart_script}
 </body>
 </html>"""
     return page
