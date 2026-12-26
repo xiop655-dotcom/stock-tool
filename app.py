@@ -27,4 +27,4 @@ def get_info(symbol_clean):
         atr = float((df['High']-df['Low']).rolling(14).mean().iloc[-1])
         hl2 = (df['High'] + df['Low']) / 2
         atr2 = (df['High'] - df['Low']).rolling(10).mean()
-        up = hl
+        up = hl2 + (3 * atr2)
