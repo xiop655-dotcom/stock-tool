@@ -1,15 +1,129 @@
 from flask import Flask, jsonify, request
+from dataclasses import dataclass
+from typing import Literal, Optional
 import html
 import json
 import math
 import os
 import re
 import requests
+import numpy as np
 import pandas as pd
 from urllib.parse import quote
 
 
 app = Flask(__name__)
+
+WaveType = Literal["IMPULSE_UP", "IMPULSE_DOWN", "CORRECTION", "UNCLEAR"]
+
+
+@dataclass
+class WaveAnalysis:
+    structure: WaveType
+    confidence: int
+    last_swing_high: Optional[float]
+    last_swing_low: Optional[float]
+    fib_382: Optional[float]
+    fib_500: Optional[float]
+    fib_618: Optional[float]
+    pivots_count: int
+    summary: str
+
+
+def find_pivots(df: pd.DataFrame, window: int = 5):
+    highs = df["High"].to_numpy()
+    lows = df["Low"].to_numpy()
+    raw = []
+    for i in range(window, len(df) - window):
+        if highs[i] == np.max(highs[i - window : i + window + 1]):
+            raw.append((i, "H", float(highs[i])))
+        if lows[i] == np.min(lows[i - window : i + window + 1]):
+            raw.append((i, "L", float(lows[i])))
+    filtered = []
+    for idx, kind, val in raw:
+        if not filtered:
+            filtered.append((idx, kind, val))
+            continue
+        p_idx, p_kind, p_val = filtered[-1]
+        if kind == p_kind:
+            if (kind == "H" and val > p_val) or (kind == "L" and val < p_val):
+                filtered[-1] = (idx, kind, val)
+        else:
+            filtered.append((idx, kind, val))
+    return filtered
+
+
+def analyze_waves(df: pd.DataFrame, window: int = 5) -> WaveAnalysis:
+    pivots = find_pivots(df, window=window)
+    if len(pivots) < 4:
+        return WaveAnalysis(
+            "UNCLEAR",
+            20,
+            None,
+            None,
+            None,
+            None,
+            None,
+            len(pivots),
+            "عدد القمم والقيعان غير كافٍ لتحديد موجة واضحة.",
+        )
+
+    last_4 = pivots[-4:]
+    vals = [p[2] for p in last_4]
+    kinds = [p[1] for p in last_4]
+    swing_highs = [p[2] for p in pivots if p[1] == "H"]
+    swing_lows = [p[2] for p in pivots if p[1] == "L"]
+    last_high = swing_highs[-1] if swing_highs else None
+    last_low = swing_lows[-1] if swing_lows else None
+
+    structure: WaveType = "UNCLEAR"
+    confidence = 40
+    summary = "هيكل موجي مختلط يحتاج مراجعة يدوية."
+
+    if kinds == ["L", "H", "L", "H"] and vals[2] > vals[0] and vals[3] > vals[1]:
+        structure = "IMPULSE_UP"
+        confidence = 72
+        summary = "سلسلة قمم وقيعان صاعدة (HH/HL) تدعم موجة دافعة صاعدة."
+    elif (
+        kinds == ["H", "L", "H", "L"]
+        and vals[2] < vals[0]
+        and vals[3] < vals[1]
+    ):
+        structure = "IMPULSE_DOWN"
+        confidence = 72
+        summary = "سلسلة قمم وقيعان هابطة (LH/LL) تدعم موجة دافعة هابطة."
+    elif len(swing_highs) >= 2 and len(swing_lows) >= 2:
+        hr = abs(swing_highs[-1] - swing_highs[-2]) / max(swing_highs[-2], 1e-9)
+        lr = abs(swing_lows[-1] - swing_lows[-2]) / max(swing_lows[-2], 1e-9)
+        if hr < 0.05 and lr < 0.05:
+            structure = "CORRECTION"
+            confidence = 60
+            summary = "تداخل وتقارب في القمم والقيعان يشير إلى مسار تصحيحي/عرضي."
+
+    fib_382 = fib_500 = fib_618 = None
+    if last_high is not None and last_low is not None and last_high > last_low:
+        diff = last_high - last_low
+        if structure == "IMPULSE_DOWN":
+            fib_382 = round(last_low + diff * 0.382, 2)
+            fib_500 = round(last_low + diff * 0.500, 2)
+            fib_618 = round(last_low + diff * 0.618, 2)
+        else:
+            fib_382 = round(last_high - diff * 0.382, 2)
+            fib_500 = round(last_high - diff * 0.500, 2)
+            fib_618 = round(last_high - diff * 0.618, 2)
+
+    return WaveAnalysis(
+        structure,
+        confidence,
+        last_high,
+        last_low,
+        fib_382,
+        fib_500,
+        fib_618,
+        len(pivots),
+        summary,
+    )
+
 
 STOCKS = {
     "NASDAQ:NVDA": "انفيديا",
@@ -211,6 +325,14 @@ def api_candles():
             {"time": candle["time"], "value": float(ema_values.iloc[index])}
             for index, candle in enumerate(candles)
         ]
+        wave_analysis = analyze_waves(
+            pd.DataFrame(
+                {
+                    "High": [candle["high"] for candle in candles],
+                    "Low": [candle["low"] for candle in candles],
+                }
+            )
+        )
     except (KeyError, IndexError, TypeError, ValueError, OverflowError):
         return jsonify({"error": "تعذر قراءة بيانات السهم"}), 502
 
@@ -220,6 +342,15 @@ def api_candles():
             "candles": candles,
             "volume": volumes,
             "ema20": ema20,
+            "wave_analysis": {
+                "structure": wave_analysis.structure,
+                "confidence": wave_analysis.confidence,
+                "fib_382": wave_analysis.fib_382,
+                "fib_500": wave_analysis.fib_500,
+                "fib_618": wave_analysis.fib_618,
+                "pivots_count": wave_analysis.pivots_count,
+                "summary": wave_analysis.summary,
+            },
         }
     )
 
@@ -269,6 +400,7 @@ def home():
         <div class="card chart-card">
           <div class="chart-title">{html.escape(name)} - الرسم البياني اليومي</div>
           <div id="stock-chart" data-symbol="{html.escape(symbol_clean, quote=True)}"></div>
+          <div id="wave-summary" class="muted" role="status"></div>
           <div id="chart-error" class="muted" role="status"></div>
         </div>
         """
@@ -334,12 +466,21 @@ def home():
               candles.setData(data.candles);
               ema.setData(data.ema20);
               volume.setData(data.volume);
+              const wave = data.wave_analysis;
+              document.getElementById("wave-summary").textContent =
+                wave.summary + " (" + wave.confidence + "%)";
               [
                 { price: analysis.entry, title: "Entry", color: "#42a5f5" },
                 { price: analysis.stop, title: "Stop", color: "#ef5350" },
                 { price: analysis.target1, title: "Target 1", color: "#00c853" },
                 { price: analysis.target2, title: "Target 2", color: "#ab47bc" }
-              ].forEach(function (level) {
+              ].concat([
+                { price: wave.fib_382, title: "Fib 38.2%", color: "#ffca28" },
+                { price: wave.fib_500, title: "Fib 50%", color: "#ffa726" },
+                { price: wave.fib_618, title: "Fib 61.8%", color: "#ff7043" }
+              ].filter(function (level) {
+                return level.price !== null;
+              })).forEach(function (level) {
                 candles.createPriceLine({
                   price: level.price,
                   color: level.color,
