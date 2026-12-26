@@ -1,3 +1,4 @@
+
 from flask import Flask, request
 import os, requests
 import pandas as pd
@@ -45,55 +46,27 @@ def home():
             score += 10
         if score >= 30:
             dec = "BUY"
-            col = "#22c55e"
+            col = "#00c853"
             entry = round(price, 2)
             stop = round(entry - atr * 1.2, 2)
             t1 = round(entry + atr * 2, 2)
             t2 = round(res2, 2)
         else:
             dec = "WAIT"
-            col = "#f59e0b"
+            col = "#ffab00"
             entry = round(sup + atr * 0.3, 2)
             stop = round(entry - atr, 2)
             t1 = round(res2, 2)
             t2 = round(res2 + atr, 2)
         el = round(entry * 0.99, 2)
         eh = round(entry * 1.01, 2)
+        chg_c = "#00c853" if chg >= 0 else "#ff5252"
         opts = ""
         for k, v in POP.items():
             sel = "selected" if k == sym_tv else ""
             opts += "<option value=" + k + " " + sel + ">" + v + "</option>"
-        h = "<html><head><meta charset=utf-8></head>"
-        h += "<body style='font-family:sans-serif;background:#0b0e11;color:white;padding:12px'>"
-        h += "<h2>STOCK AI PRO - BOT</h2>"
-        h += "<form method=get><select name=symbol>" + opts + "</select>"
-        h += "<br><input name=custom placeholder='Symbol: ARM, SNAP'>"
-        h += "<br><button style='width:100%;padding:12px;background:#2962ff;color:white;border:none;border-radius:10px;margin-top:8px'>Show</button></form>"
-        h += "<div style='background:#12161c;padding:14px;border-radius:12px'>"
-        h += "<b>" + sym + "</b> - $" + str(round(price, 2)) + " - " + str(chg) + "%"
-        h += "<br>RSI: " + str(round(rsi, 1)) + " | EMA20: $" + str(round(e20, 2))
-        h += "</div><br>"
-        if not bot:
-            h += "<a href='/?symbol=" + sym_tv + "&bot=1' style='display:block;text-align:center;background:#22c55e;color:white;padding:16px;border-radius:12px;font-weight:800;text-decoration:none'>RUN BOT - Analyze " + sym + "</a>"
-        else:
-            h += "<div style='background:" + col + ";padding:14px;border-radius:10px;text-align:center;font-weight:800'>" + dec + " - " + str(score) + "/100</div><br>"
-            h += "<div style='background:#12161c;padding:14px;border-radius:12px'>"
-            h += "<b>Entry Zone:</b> $" + str(el) + " - $" + str(eh)
-            h += "<br><b>Entry:</b> $" + str(entry)
-            h += "<br><b>Stop:</b> $" + str(stop)
-            h += "<br><b>Target 1:</b> $" + str(t1)
-            h += "<br><b>Target 2:</b> $" + str(t2)
-            h += "</div><br>"
-            h += "<a href='/?symbol=" + sym_tv + "&view=chart&bot=1' style='display:block;text-align:center;background:#2962ff;color:white;padding:14px;border-radius:10px;text-decoration:none'>Show on Chart</a>"
-        if view == "chart":
-            h += "<div style='background:#12161c;padding:10px;border-radius:12px'>"
-            h += "<div id='tv' style='height:600px'></div>"
-            h += "<script src='https://s3.tradingview.com/tv.js'></script>"
-            h += "<script>new TradingView.widget({width:'100%',height:600,symbol:'" + sym_tv + "',interval:'5',theme:'dark',container_id:'tv'});</script>"
-            h += "</div>"
-        h += "<p style='text-align:center;color:#888;font-size:12px'>For education only</p></body></html>"
-        return h
-    except Exception as e:
-        return "<h2>Error: " + str(e) + "</h2><a href='/'>Back</a>"
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+        h = "<html><head><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'>"
+        h += "<style>body{margin:0;font-family:Arial;background:#0a0e14;color:#fff} .top{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;background:#11161f;border-bottom:1px solid #222} .logo{font-weight:900;font-size:20px} .logo b{color:#2962ff} .pill{background:#1c2533;padding:7px 12px;border-radius:20px;font-size:12px} .wrap{max-width:900px;margin:0 auto;padding:16px} .hero{background:linear-gradient(135deg,#16233f,#0a0e14);border:1px solid #2a3a5a;border-radius:20px;padding:22px} .price{font-size:38px;font-weight:900;margin:6px 0} .card{background:#121826;border:1px solid #232c3d;border-radius:18px;padding:18px;margin-top:14px} .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px} .box{background:#1a2233;padding:14px;border-radius:14px;text-align:center} .box small{color:#9aa8c0} .box b{font-size:18px;display:block;margin-top:4px} select,input{width:100%;padding:13px;border-radius:12px;border:1px solid #2a3550;background:#1a2233;color:#fff;margin-top:8px} .bigbtn{width:100%;padding:18px;border:none;border-radius:16px;font-weight:900;font-size:19px;color:#fff;background:linear-gradient(135deg,#00c853,#00a152);box-shadow:0 8px 24px rgba(0,200,83,0.35)} .bluebtn{width:100%;padding:14px;border:none;border-radius:14px;font-weight:800;color:#fff;background:#2962ff;margin-top:10px} .tag{display:inline-block;padding:6px 12px;border-radius:20px;font-size:12px;font-weight:800}</style></head>"
+        h += "<body><div class=top><div class=logo>STOCK <b>AI PRO</b></div><div class=pill>LIVE - USA</div></div><div class=wrap>"
+        h += "<div class=hero><div style='color:#9aa8c0;font-size:13px'>" + sym + " - NASDAQ</div><div class=price>$" + str(round(price, 2)) + " <span style='font-size:16px;color:" + chg_c + "'>" + str(chg) + "%</span></div><div style='color:#9aa8c0'>RSI " + str(round(rsi, 1)) + " - EMA20 $" + str(round(e20, 2)) + " - EMA50 $" + str(round(e50, 2)) + "</div>"
+        h += "<form
