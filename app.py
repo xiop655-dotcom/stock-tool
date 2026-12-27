@@ -27,7 +27,7 @@ class WaveAnalysis:
     fib_500: Optional[float]
     fib_618: Optional[float]
     pivots_count: int
-        pivots: list[dict]
+    pivots: list[dict]
     summary: str
 
 
