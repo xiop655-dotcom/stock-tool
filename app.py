@@ -152,8 +152,7 @@ def find_pivots(df, window=5):
 
 def analyze_waves(df, window=5):
     pivots=find_pivots(df,window)
-    if len(pivots)<4: return WaveAnalysis("UNCLEAR",20,None,None,
-           None,None,None,len(pivots),[],"عدد القمم والقيعان غير كافٍ.")
+    if len(pivots)<4: return WaveAnalysis("UNCLEAR",20,None,None,None,None,None,len(pivots),[],"عدد القمم والقيعان غير كافٍ.")
     last_4=pivots[-4:]; vals=[p[2] for p in last_4]; kinds=[p[1] for p in last_4]
     sh=[p[2] for p in pivots if p[1]=="H"]; sl=[p[2] for p in pivots if p[1]=="L"]
     lh=sh[-1] if sh else None; ll=sl[-1] if sl else None; f382=f500=f618=None
