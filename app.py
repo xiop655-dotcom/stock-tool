@@ -166,7 +166,7 @@ def analyze_waves(df, window=5):
         if hr<0.05 and lr<0.05: structure="CORRECTION"; conf=60; summ="تداخل وتقارب في القمم والقيعان يشير إلى مسار تصحيحي/عرضي."
     plist=[{"index":int(i),"type":k,"price":round(float(v),2),"date":str(df.index[i].date())} for i,k,v in pivots]
     return WaveAnalysis(structure,conf,safe_float(lh),safe_float(ll),f382,f500,f618,len(pivots),plist,summ)    
-  def run_backtest(df):
+def run_backtest(df):
     close=df["Close"].copy(); ema20=close.ewm(span=20,adjust=False).mean(); ema50=close.ewm(span=50,adjust=False).mean(); rsi=compute_rsi(close,14)
     signal=((ema20>ema50)&(rsi<70)).shift(1).fillna(False); daily=close.pct_change().fillna(0.0); cost=15/10000.0
     pos=signal.astype(float); ch=pos.diff().abs().fillna(0.0); strat=pos*daily-(ch*cost); eq=(1+strat).cumprod(); peak=eq.cummax(); dd=(eq-peak)/peak
@@ -175,7 +175,7 @@ def analyze_waves(df, window=5):
         later=[d for d in exits if d>e]; ex=later[0] if later else close.index[-1]; pnls.append(float(close.loc[ex]/close.loc[e]-1-2*cost))
     wins=sum(1 for p in pnls if p>0); wr=(wins/len(pnls)*100) if pnls else 0
     return BacktestResult(len(pnls),round(wr,2),round((eq.iloc[-1]-1)*100,2),round(((close.iloc[-1]/close.iloc[0])-1)*100,2),round(abs(float(dd.min()))*100,2))
-  def analyze_stock(symbol, period="2y", capital=1000.0, risk_pct=1.0, atr_mult=2.0):
+def analyze_stock(symbol, period="2y", capital=1000.0, risk_pct=1.0, atr_mult=2.0):
     t=yf.Ticker(symbol); df=t.history(period=period, auto_adjust=True)
     if df.empty or len(df)<60: raise ValueError(f"لا توجد بيانات كافية: {symbol}")
     df["EMA20"]=df["Close"].ewm(span=20,adjust=False).mean(); df["EMA50"]=df["Close"].ewm(span=50,adjust=False).mean(); df["EMA200"]=df["Close"].ewm(span=200,adjust=False).mean()
