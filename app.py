@@ -166,7 +166,7 @@ def analyze_waves(df, window=5):
         if hr<0.05 and lr<0.05: structure="CORRECTION"; conf=60; summ="تداخل وتقارب في القمم والقيعان يشير إلى مسار تصحيحي/عرضي."
     plist=[{"index":int(i),"type":k,"price":round(float(v),2),"date":str(df.index[i].date())} for i,k,v in pivots]
     return WaveAnalysis(structure,conf,safe_float(lh),safe_float(ll),f382,f500,f618,len(pivots),plist,summ)    
-def run_backtest(df):
+  def run_backtest(df):
     close=df["Close"].copy(); ema20=close.ewm(span=20,adjust=False).mean(); ema50=close.ewm(span=50,adjust=False).mean(); rsi=compute_rsi(close,14)
     signal=((ema20>ema50)&(rsi<70)).shift(1).fillna(False); daily=close.pct_change().fillna(0.0); cost=15/10000.0
     pos=signal.astype(float); ch=pos.diff().abs().fillna(0.0); strat=pos*daily-(ch*cost); eq=(1+strat).cumprod(); peak=eq.cummax(); dd=(eq-peak)/peak
