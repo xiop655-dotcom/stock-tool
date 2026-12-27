@@ -27,6 +27,7 @@ class WaveAnalysis:
     fib_500: Optional[float]
     fib_618: Optional[float]
     pivots_count: int
+        pivots: list[dict]
     summary: str
 
 
@@ -65,6 +66,7 @@ def analyze_waves(df: pd.DataFrame, window: int = 5) -> WaveAnalysis:
             None,
             None,
             len(pivots),
+                    [],
             "عدد القمم والقيعان غير كافٍ لتحديد موجة واضحة.",
         )
 
@@ -111,7 +113,10 @@ def analyze_waves(df: pd.DataFrame, window: int = 5) -> WaveAnalysis:
             fib_382 = round(last_high - diff * 0.382, 2)
             fib_500 = round(last_high - diff * 0.500, 2)
             fib_618 = round(last_high - diff * 0.618, 2)
-
+    pivots_list = [
+        {"index": int(i), "type": k, "price": round(float(v), 2), "date": str(df.index[i].date())}
+        for i, k, v in pivots
+    ]
     return WaveAnalysis(
         structure,
         confidence,
@@ -121,6 +126,7 @@ def analyze_waves(df: pd.DataFrame, window: int = 5) -> WaveAnalysis:
         fib_500,
         fib_618,
         len(pivots),
+                pivots_list,
         summary,
     )
 
