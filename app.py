@@ -205,7 +205,7 @@ def analyze_stock(symbol, period="2y", capital=1000.0, risk_pct=1.0, atr_mult=2.
     score=max(0,min(100,score)); rating="Strong" if score>=70 else ("Watch" if score>=45 else "Avoid")
     risk_amt=round(capital*(risk_pct/100),2); sl=None; shares=0
     if atr and atr>0:
-    dist=atr*atr_mult; sl=round(max(0.01,price-dist),2); shares=int(risk_amt//dist)
+        dist=atr*atr_mult; sl=round(max(0.01,price-dist),2); shares=int(risk_amt//dist)
     candles=[{"date":str(dt.date()),"open":round(float(r["Open"]),2),"high":round(float(r["High"]),2),"low":round(float(r["Low"]),2),"close":round(float(r["Close"]),2),"volume":int(r["Volume"]) if not pd.isna(r["Volume"]) else 0} for dt,r in df.iterrows()]
     e20=[round(float(x),2) for x in df["EMA20"].bfill().tolist()]; e50=[round(float(x),2) for x in df["EMA50"].bfill().tolist()]; e200=[round(float(x),2) for x in df["EMA200"].bfill().tolist()]
     rsi_s=[round(float(x),2) if not pd.isna(x) else 50 for x in df["RSI"].tolist()]
